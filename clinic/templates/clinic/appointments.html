@@ -1,0 +1,162 @@
+{% extends 'clinic/base.html' %}
+
+{% block title %}Приёмы — i-emhana.kz{% endblock %}
+{% block page_title %}Приёмы пациентов{% endblock %}
+
+{% block topbar_actions %}
+<a href="{% url 'appointment_create' %}" class="btn btn-primary btn-sm">
+    <i class="fa-solid fa-plus me-1"></i> Новый приём
+</a>
+{% endblock %}
+
+{% block content %}
+
+<!-- Фильтры -->
+<div class="card mb-4">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <div class="input-group">
+                    <span class="input-group-text bg-white border-end-0">
+                        <i class="fa-solid fa-magnifying-glass text-muted" style="font-size:14px;"></i>
+                    </span>
+                    <input type="text" id="iinSearch" class="form-control border-start-0 ps-0"
+                           placeholder="Поиск по ИИН пациента..." value="{{ iin }}">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select id="statusFilter" class="form-select">
+                    <option value="">Все статусы</option>
+                    <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>Завершён</option>
+                    <option value="pending"   {% if status_filter == 'pending'   %}selected{% endif %}>Ожидает</option>
+                    <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Отменён</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <span id="resultsCount" class="text-muted" style="font-size:13px;"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Таблица -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Пациент</th>
+                        <th>ИИН</th>
+                        <th>Врач</th>
+                        <th>Дата</th>
+                        <th>Статус</th>
+                        <th class="text-end pe-3">Действия</th>
+                    </tr>
+                </thead>
+                <tbody id="appointmentsBody">
+                    <tr><td colspan="6" class="text-center py-5">
+                        <div class="spinner-border spinner-border-sm text-primary me-2"></div>Загрузка...
+                    </td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer bg-white d-flex align-items-center justify-content-between">
+        <span id="pageInfo" class="text-muted" style="font-size:13px;"></span>
+        <div id="pagination" class="d-flex gap-2"></div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentPage = 1;
+let debounceTimer;
+
+const STATUS_BADGE = {
+    'completed': 'badge-completed',
+    'pending':   'badge-pending',
+    'cancelled': 'badge-cancelled',
+};
+
+async function loadData(page = 1) {
+    currentPage = page;
+    const iin    = document.getElementById('iinSearch').value.trim();
+    const status = document.getElementById('statusFilter').value;
+    const url    = `/appointments/?iin=${encodeURIComponent(iin)}&status=${status}&page=${page}`;
+
+    document.getElementById('appointmentsBody').innerHTML =
+        `<tr><td colspan="6" class="text-center py-4">
+            <div class="spinner-border spinner-border-sm text-primary me-2"></div>Загрузка...
+         </td></tr>`;
+
+    const res  = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    const data = await res.json();
+
+    // Строим строки таблицы
+    if (data.results.length === 0) {
+        document.getElementById('appointmentsBody').innerHTML =
+            `<tr><td colspan="6" class="text-center text-muted py-5">
+                <i class="fa-solid fa-inbox fa-2x d-block mb-2 opacity-25"></i>Ничего не найдено
+             </td></tr>`;
+    } else {
+        document.getElementById('appointmentsBody').innerHTML = data.results.map(r => `
+            <tr>
+                <td class="ps-3" style="font-weight:500;">${r.patient}</td>
+                <td><code style="font-size:13px;">${r.iin}</code></td>
+                <td>${r.doctor}</td>
+                <td>${r.date}</td>
+                <td><span class="badge ${STATUS_BADGE[r.status_key] || ''} px-2 py-1" style="font-size:12px;">${r.status}</span></td>
+                <td class="text-end pe-3">
+                    <a href="/appointments/${r.id}/edit/" class="btn btn-sm btn-outline-secondary me-1" title="Редактировать">
+                        <i class="fa-solid fa-pen" style="font-size:12px;"></i>
+                    </a>
+                    <a href="/appointments/${r.id}/delete/" class="btn btn-sm btn-outline-danger" title="Удалить">
+                        <i class="fa-solid fa-trash" style="font-size:12px;"></i>
+                    </a>
+                </td>
+            </tr>`).join('');
+    }
+
+    // Информация о странице
+    document.getElementById('pageInfo').textContent =
+        `Страница ${data.current} из ${data.num_pages} (всего ${data.total})`;
+    document.getElementById('resultsCount').textContent =
+        `Найдено: ${data.total}`;
+
+    // Пагинация
+    let pg = '';
+    if (data.has_previous)
+        pg += `<button class="btn btn-sm btn-outline-secondary" onclick="loadData(${data.current - 1})">
+                 <i class="fa-solid fa-chevron-left" style="font-size:11px;"></i>
+               </button>`;
+
+    const start = Math.max(1, data.current - 2);
+    const end   = Math.min(data.num_pages, data.current + 2);
+    for (let i = start; i <= end; i++) {
+        pg += `<button class="btn btn-sm ${i === data.current ? 'btn-primary' : 'btn-outline-secondary'}"
+                        onclick="loadData(${i})">${i}</button>`;
+    }
+
+    if (data.has_next)
+        pg += `<button class="btn btn-sm btn-outline-secondary" onclick="loadData(${data.current + 1})">
+                 <i class="fa-solid fa-chevron-right" style="font-size:11px;"></i>
+               </button>`;
+
+    document.getElementById('pagination').innerHTML = pg;
+}
+
+// Дебаунс 400мс при вводе ИИН
+document.getElementById('iinSearch').addEventListener('input', () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => loadData(1), 400);
+});
+
+document.getElementById('statusFilter').addEventListener('change', () => loadData(1));
+
+// Первая загрузка
+loadData(1);
+</script>
+{% endblock %}

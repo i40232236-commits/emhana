@@ -1,0 +1,31 @@
+{% extends 'clinic/base.html' %}
+
+{% block title %}Удалить приём — i-emhana.kz{% endblock %}
+{% block page_title %}Удалить приём{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header text-danger">
+                <i class="fa-solid fa-triangle-exclamation me-2"></i>Подтверждение удаления
+            </div>
+            <div class="card-body p-4">
+                <p class="mb-1">Вы уверены, что хотите удалить этот приём?</p>
+                <div class="alert alert-light border mt-3">
+                    <strong>{{ appointment.patient }}</strong><br>
+                    <small class="text-muted">Врач: {{ appointment.doctor }}</small><br>
+                    <small class="text-muted">Дата: {{ appointment.date|date:"d.m.Y" }}</small>
+                </div>
+                <form method="post" class="d-flex gap-2 mt-3">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fa-solid fa-trash me-1"></i>Удалить
+                    </button>
+                    <a href="{% url 'appointments_list' %}" class="btn btn-outline-secondary">Отмена</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
